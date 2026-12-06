@@ -113,6 +113,7 @@
     A ball added to one side is taken from the other automatically once all balls are counted.
     The clock starts the moment a team holds the majority.</p>
   <p class="note" id="hapNote" hidden>This browser has no vibration support (iPhone/iPad Safari blocks it). Sound cues still work — use an Android phone for haptics.</p>
+  <p class="note" id="hapRes"></p>
   <button class="big" id="bStart">Start</button>
   <button class="big alt" id="bTest">Test horn &amp; buzz</button>
 </div></div>
@@ -141,6 +142,7 @@
   <div class="row"><label>Right team name</label><input type="text" id="sNB" maxlength="12" value="Right"></div>
   <button class="big alt" id="bSwap">Swap sides</button>
   <button class="big alt" id="bTest2">Test horn &amp; buzz</button>
+  <p class="note" id="hapRes2"></p>
   <button class="big" id="bSetClose">Done</button>
 </div></div>
 
@@ -167,11 +169,25 @@
 
   // ---------- haptics ----------
   var canVib = typeof navigator.vibrate === "function";
-  function vib(p){ if (cfg.hap && canVib) { try { navigator.vibrate(p); } catch(e){} } }
+  var lastVib = null;   // what the browser said about the last vibration request
+  // iPhone has no Vibration API. iOS 17.4+ gives one light tick when a "switch"
+  // checkbox is toggled during a tap, so use that as a tap-only fallback.
+  function iosTick(){
+    try {
+      var l = document.createElement("label"), i = document.createElement("input");
+      i.type = "checkbox"; i.setAttribute("switch", ""); l.style.display = "none";
+      l.appendChild(i); document.head.appendChild(l); l.click(); document.head.removeChild(l);
+    } catch(e){}
+  }
+  function vib(p){
+    if (!cfg.hap) return;
+    if (canVib) { try { lastVib = navigator.vibrate(p); } catch(e){ lastVib = false; } }
+    else iosTick();
+  }
   // Left = short ticks, Right = long buzzes; number of pulses = balls on that side.
   function countPattern(team, n){
     if (n <= 0) return [350];
-    var on = team === "a" ? 45 : 130, gap = team === "a" ? 70 : 90, p = [];
+    var on = team === "a" ? 70 : 180, gap = team === "a" ? 90 : 110, p = [];
     for (var i=0;i<n;i++){ p.push(on); if (i<n-1) p.push(gap); }
     return p;
   }
@@ -310,8 +326,8 @@
         if (sec !== st.lastSec){
           var first = st.lastSec === -1; st.lastSec = sec;
           if (sec <= cfg.count && !(first && sec === cfg.clock && cfg.count < cfg.clock)){
-            if (sec <= 3){ vib([90,60,90]); tone(1320,.13,"square",.5); }
-            else         { vib([110]);      tone(880,.09,"square",.4); }
+            if (sec <= 3){ vib([150,80,150]); tone(1320,.13,"square",.5); }
+            else         { vib([220]);          tone(880,.09,"square",.4); }
             if (sec < WORDS.length) say(WORDS[sec]);
           }
         }
@@ -362,7 +378,13 @@
       btn.classList.add("flash"); setTimeout(function(){ btn.classList.remove("flash"); }, 110);
     });
   });
-  function test(){ audio(); vib([110,200,110,200,90,60,90,300,900]); tone(880,.09,"square",.4); tone(1320,.13,"square",.5,.35); setTimeout(horn, 800); }
+  function test(){
+    audio(); lastVib = null; vib([220,200,220,200,150,80,150,300,900]);
+    var m = !cfg.hap ? "Haptics are switched off in Settings."
+      : !canVib ? "This browser cannot vibrate (iPhone/iPad). You may feel one light tick per tap on iOS 18; there is no countdown buzz."
+      : lastVib ? "Vibration sent. Felt nothing? Take the phone off silent / Do Not Disturb, turn off battery saver, and turn on vibration and touch feedback in the phone's Sound & vibration settings."
+      : "The browser blocked the vibration. Tap the page once and try again, or open this page directly in Chrome.";
+    $("hapRes").textContent = m; $("hapRes2").textContent = m; tone(880,.09,"square",.4); tone(1320,.13,"square",.5,.35); setTimeout(horn, 800); }
   $("bStart").onclick = function(){ audio(); wake(); started = true; $("ovStart").classList.remove("show"); vib([60]); tone(660,.1,"square",.3); render(); };
   $("bTest").onclick = test; $("bTest2").onclick = test;
   $("bResume").onclick = resumeAfterViol;
