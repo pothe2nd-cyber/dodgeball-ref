@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ball Control Ref</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --line:#2b3440; --text:#f2f5f8; --dim:#8b97a5;
+    --a:#2f81f7; --a-dim:#12284a; --b:#f0883e; --b-dim:#4a2a10;
+    --warn:#f2cc60; --danger:#f85149;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    overscroll-behavior:none;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+  #app{height:100dvh;display:grid;grid-template-rows:auto 1fr auto;max-width:900px;margin:0 auto}
+
+  /* clock */
+  #clock{padding:10px 12px 8px;text-align:center;border-bottom:1px solid var(--line);background:var(--panel);transition:background .15s}
+  #status{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:700;min-height:18px}
+  #time{font-size:clamp(64px,22vw,150px);line-height:1;font-weight:800;font-variant-numeric:tabular-nums;margin:2px 0}
+  #bar{height:10px;border-radius:5px;background:#0006;overflow:hidden}
+  #barfill{height:100%;width:0;background:var(--dim);transition:background .15s}
+  #clock.holdA #barfill{background:var(--a)} #clock.holdB #barfill{background:var(--b)}
+  #clock.holdA #status{color:var(--a)} #clock.holdB #status{color:var(--b)}
+  #clock.count{background:#3a3000} #clock.count #time{color:var(--warn)}
+  #clock.final{background:#4a1512} #clock.final #time{color:#fff}
+  #clock.viol{background:var(--danger)} #clock.viol #status,#clock.viol #time{color:#fff}
+  #clock.paused #time{opacity:.45}
+
+  /* teams */
+  #teams{display:grid;grid-template-columns:1fr 1fr;min-height:0}
+  .team{display:grid;grid-template-rows:auto 1fr auto;min-height:0;border-right:1px solid var(--line);transition:background .15s}
+  .team:last-child{border-right:0}
+  .team .name{font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;text-align:center;padding:8px 4px 0}
+  #tA .name{color:var(--a)} #tB .name{color:var(--b)}
+  .team.hold#tA{background:var(--a-dim)} .team.hold#tB{background:var(--b-dim)}
+  .plus{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:0}
+  .plus .n{font-size:clamp(90px,30vw,220px);font-weight:800;line-height:.9;font-variant-numeric:tabular-nums}
+  .plus .hint{font-size:15px;color:var(--dim);font-weight:600}
+  .dots{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;padding:0 6px}
+  .dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--dim);opacity:.5}
+  #tA .dots i.on{background:var(--a);border-color:var(--a);opacity:1}
+  #tB .dots i.on{background:var(--b);border-color:var(--b);opacity:1}
+  .minus{height:84px;font-size:44px;font-weight:800;border-top:1px solid var(--line);background:#ffffff0a}
+  .plus:active,.minus:active,.flash{background:#ffffff26 !important}
+
+  /* bottom bar */
+  #bar2{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px;border-top:1px solid var(--line);background:var(--panel)}
+  #bar2 button{height:52px;border-radius:10px;background:#ffffff12;font-weight:700;font-size:15px}
+  #bar2 button:active{background:#ffffff30}
+  #bPause.go{background:#238636}
+  #dead{grid-column:1/-1;text-align:center;font-size:12px;color:var(--dim);margin-top:-2px}
+
+  /* overlays */
+  .ov{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+  .ov.show{display:flex}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;width:100%;max-width:440px;max-height:92dvh;overflow:auto;user-select:text}
+  .card h2{margin:0 0 12px;font-size:20px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+  .row label{font-size:15px} .row small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+  .row input[type=checkbox]{width:26px;height:26px;flex:none}
+  .row select,.row input[type=text]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;width:130px}
+  .row input[type=range]{width:130px}
+  .big{display:block;width:100%;height:54px;border-radius:10px;background:#238636;font-weight:800;font-size:17px;margin-top:12px}
+  .big.alt{background:#ffffff14}
+  .note{font-size:13px;color:var(--warn);margin:8px 0 0}
+  #violMsg{font-size:30px;font-weight:800;text-align:center;line-height:1.2;margin:6px 0 4px}
+  #violSub{text-align:center;color:var(--dim)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="clock">
+    <div id="status">Tap to start</div>
+    <div id="time">15</div>
+    <div id="bar"><div id="barfill"></div></div>
+  </div>
+
+  <div id="teams">
+    <div class="team" id="tA">
+      <div class="name" id="nA">Left</div>
+      <button class="plus" data-t="a" data-d="1" aria-label="Left plus one ball">
+        <span class="n" id="cA">0</span><span class="dots" id="dA"></span><span class="hint">tap = +1</span>
+      </button>
+      <button class="minus" data-t="a" data-d="-1" aria-label="Left minus one ball">−</button>
+    </div>
+    <div class="team" id="tB">
+      <div class="name" id="nB">Right</div>
+      <button class="plus" data-t="b" data-d="1" aria-label="Right plus one ball">
+        <span class="n" id="cB">0</span><span class="dots" id="dB"></span><span class="hint">tap = +1</span>
+      </button>
+      <button class="minus" data-t="b" data-d="-1" aria-label="Right minus one ball">−</button>
+    </div>
+  </div>
+
+  <div id="bar2">
+    <button id="bPause">Pause</button>
+    <button id="bUndo">Undo</button>
+    <button id="bReset">New point</button>
+    <button id="bSet">Settings</button>
+    <div id="dead"></div>
+  </div>
+</div>
+
+<!-- start / unlock -->
+<div class="ov show" id="ovStart"><div class="card">
+  <h2>Ball Control Ref</h2>
+  <p style="margin:0 0 6px;color:var(--dim);font-size:14px;line-height:1.45">
+    Tap the big number when a ball lands on that side, <b>−</b> when one leaves play.
+    A ball added to one side is taken from the other automatically once all balls are counted.
+    The clock starts the moment a team holds the majority.</p>
+  <p class="note" id="hapNote" hidden>This browser has no vibration support (iPhone/iPad Safari blocks it). Sound cues still work — use an Android phone for haptics.</p>
+  <button class="big" id="bStart">Start</button>
+  <button class="big alt" id="bTest">Test horn &amp; buzz</button>
+</div></div>
+
+<!-- violation -->
+<div class="ov" id="ovViol"><div class="card">
+  <div id="violMsg"></div>
+  <div id="violSub">Tap when the balls are over and play resumes</div>
+  <button class="big" id="bResume">Resume — start clock</button>
+</div></div>
+
+<!-- settings -->
+<div class="ov" id="ovSet"><div class="card">
+  <h2>Settings</h2>
+  <div class="row"><label>Shot clock</label>
+    <select id="sClock"><option>10</option><option>12</option><option selected>15</option><option>20</option><option>30</option></select></div>
+  <div class="row"><label>Countdown starts at<small>1-second buzz + beep from here</small></label>
+    <select id="sCount"><option>15</option><option selected>10</option><option>5</option><option>3</option></select></div>
+  <div class="row"><label>Balls on court</label>
+    <select id="sBalls"><option>3</option><option>5</option><option>6</option><option selected>7</option><option>9</option></select></div>
+  <div class="row"><label>Haptics</label><input type="checkbox" id="sHap" checked></div>
+  <div class="row"><label>Sound<small>Entry clicks, countdown beeps, horn</small></label><input type="checkbox" id="sSnd" checked></div>
+  <div class="row"><label>Spoken countdown (English)<small>Says "ten, nine… one" out loud</small></label><input type="checkbox" id="sVoice"></div>
+  <div class="row"><label>Volume</label><input type="range" id="sVol" min="0" max="100" value="100"></div>
+  <div class="row"><label>Left team name</label><input type="text" id="sNA" maxlength="12" value="Left"></div>
+  <div class="row"><label>Right team name</label><input type="text" id="sNB" maxlength="12" value="Right"></div>
+  <button class="big alt" id="bSwap">Swap sides</button>
+  <button class="big alt" id="bTest2">Test horn &amp; buzz</button>
+  <button class="big" id="bSetClose">Done</button>
+</div></div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  // ---------- settings ----------
+  var cfg = {clock:15, count:10, balls:7, hap:true, snd:true, voice:false, vol:100, nA:"Left", nB:"Right"};
+  try { var s = JSON.parse(localStorage.getItem("bcref2") || "null"); if (s) for (var k in cfg) if (k in s) cfg[k] = s[k]; } catch(e){}
+  // never trust a saved value the settings screen doesn't offer
+  if ([10,12,15,20,30].indexOf(cfg.clock) < 0) cfg.clock = 15;
+  if ([15,10,5,3].indexOf(cfg.count) < 0 || cfg.count > cfg.clock) cfg.count = Math.min(10, cfg.clock);
+  if ([3,5,6,7,9].indexOf(cfg.balls) < 0) cfg.balls = 7;
+  function saveCfg(){ try { localStorage.setItem("bcref2", JSON.stringify(cfg)); } catch(e){} }
+
+  // ---------- state ----------
+  var st = {a:0, b:0, holder:null, deadline:0, remain:0, paused:false, viol:null, lastSec:-1};
+  var history = [];
+  var started = false;
+  function maj(){ return Math.floor(cfg.balls/2)+1; }
+  function now(){ return performance.now(); }
+
+  // ---------- haptics ----------
+  var canVib = typeof navigator.vibrate === "function";
+  function vib(p){ if (cfg.hap && canVib) { try { navigator.vibrate(p); } catch(e){} } }
+  // Left = short ticks, Right = long buzzes; number of pulses = balls on that side.
+  function countPattern(team, n){
+    if (n <= 0) return [350];
+    var on = team === "a" ? 45 : 130, gap = team === "a" ? 70 : 90, p = [];
+    for (var i=0;i<n;i++){ p.push(on); if (i<n-1) p.push(gap); }
+    return p;
+  }
+
+  // ---------- audio ----------
+  var ac = null, master = null;
+  function audio(){
+    if (!ac){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC({latencyHint:"interactive"});
+      master = ac.createGain(); master.connect(ac.destination);
+    }
+    if (ac.state === "suspended") ac.resume();
+    master.gain.value = cfg.vol/100;
+    return ac;
+  }
+  function tone(freq, dur, type, vol, when){
+    if (!cfg.snd) return; var c = audio(); if (!c) return;
+    var t = c.currentTime + (when||0), o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol||0.5, t+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+0.02);
+  }
+  function horn(){
+    if (!cfg.snd) return; var c = audio(); if (!c) return;
+    var t = c.currentTime, dur = 1.6, g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.9, t+0.03);
+    g.gain.setValueAtTime(0.9, t+dur-0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    g.connect(master);
+    [155, 233, 311, 157].forEach(function(f){
+      var o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = f;
+      var og = c.createGain(); og.gain.value = 0.3; o.connect(og); og.connect(g);
+      o.start(t); o.stop(t+dur+0.05);
+    });
+  }
+  var WORDS = ["","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen"];
+  function say(text){
+    if (!cfg.snd || !cfg.voice || !window.speechSynthesis) return;
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = 1.5; u.volume = cfg.vol/100;
+      speechSynthesis.speak(u);
+    } catch(e){}
+  }
+
+  // ---------- screen wake ----------
+  var wl = null;
+  function wake(){
+    if (navigator.wakeLock && !wl) navigator.wakeLock.request("screen").then(function(l){
+      wl = l; l.addEventListener("release", function(){ wl = null; });
+    }).catch(function(){});
+  }
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden && started) wake(); });
+
+  // ---------- logic ----------
+  function holderOf(){ return st.a >= maj() ? "a" : st.b >= maj() ? "b" : null; }
+  function startClock(){ st.deadline = now() + cfg.clock*1000; st.remain = cfg.clock*1000; st.lastSec = -1; }
+  function evalHolder(){
+    var h = holderOf();
+    if (h !== st.holder){
+      st.holder = h;
+      if (h){
+        startClock();
+        // control changed: distinct two-note cue, rising for right, falling for left
+        if (h === "a"){ tone(880,.09,"square",.35); tone(587,.14,"square",.35,.1); }
+        else          { tone(587,.09,"square",.35); tone(880,.14,"square",.35,.1); }
+      }
+    }
+  }
+  function snapshot(){ history.push({a:st.a,b:st.b,holder:st.holder,remain:remaining()}); if (history.length>60) history.shift(); }
+  function remaining(){ return st.holder ? (st.paused ? st.remain : Math.max(0, st.deadline-now())) : 0; }
+
+  function entry(team, d){
+    if (st.viol) return;
+    var other = team === "a" ? "b" : "a";
+    var v = st[team] + d;
+    if (v < 0 || v > cfg.balls){ vib([20,40,20,40,20]); tone(140,.12,"square",.3); return; }
+    snapshot();
+    st[team] = v;
+    if (st.a + st.b > cfg.balls) st[other] = cfg.balls - v;   // ball crossed the line
+    var prev = st.holder;
+    // immediate confirmation, before anything else
+    vib(countPattern(team, st[team]));
+    if (prev === holderOf()) tone(team==="a" ? (d>0?523:392) : (d>0?784:659), .07, "triangle", .45);
+    evalHolder();
+    render();
+  }
+
+  function violation(){
+    var loser = st.holder, winner = loser === "a" ? "b" : "a";
+    horn(); vib([1200]);
+    say("Ball control. All balls to " + name(winner));
+    snapshot();
+    st.viol = winner; st[winner] = cfg.balls; st[loser] = 0; st.holder = null;
+    $("violMsg").textContent = "ALL BALLS TO " + name(winner).toUpperCase();
+    $("ovViol").classList.add("show");
+    render();
+  }
+  function resumeAfterViol(){
+    st.viol = null; $("ovViol").classList.remove("show");
+    st.paused = false; evalHolder(); tone(660,.1,"square",.35); vib([60]); render();
+  }
+  function setPaused(p){
+    if (p === st.paused) return;
+    if (p){ st.remain = remaining(); st.paused = true; }
+    else  { st.deadline = now() + st.remain; st.paused = false; }
+    vib(p ? [40,60,40] : [80]); render();
+  }
+  function undo(){
+    var h = history.pop(); if (!h){ vib([20,40,20]); return; }
+    if (st.viol){ st.viol = null; $("ovViol").classList.remove("show"); }
+    st.a = h.a; st.b = h.b; st.holder = h.holder; st.remain = h.remain;
+    st.deadline = now() + h.remain; st.lastSec = Math.ceil(h.remain/1000);
+    vib([30,50,30]); render();
+  }
+  function newPoint(){
+    snapshot();
+    st.a = 0; st.b = 0; st.holder = null; st.paused = false; st.viol = null;
+    $("ovViol").classList.remove("show");
+    vib([200]); tone(330,.2,"sine",.4); render();
+  }
+  function name(t){ return t === "a" ? cfg.nA : cfg.nB; }
+
+  // ---------- tick ----------
+  function tick(){
+    if (st.holder && !st.paused && !st.viol){
+      var r = st.deadline - now();
+      if (r <= 0){ violation(); }
+      else {
+        var sec = Math.ceil(r/1000);
+        if (sec !== st.lastSec){
+          var first = st.lastSec === -1; st.lastSec = sec;
+          if (sec <= cfg.count && !(first && sec === cfg.clock && cfg.count < cfg.clock)){
+            if (sec <= 3){ vib([90,60,90]); tone(1320,.13,"square",.5); }
+            else         { vib([110]);      tone(880,.09,"square",.4); }
+            if (sec < WORDS.length) say(WORDS[sec]);
+          }
+        }
+      }
+    }
+    paint();
+  }
+
+  // ---------- render ----------
+  function dots(el, n){
+    var h = ""; for (var i=0;i<cfg.balls;i++) h += '<i class="'+(i<n?"on":"")+'"></i>'; el.innerHTML = h;
+  }
+  function render(){
+    $("cA").textContent = st.a; $("cB").textContent = st.b;
+    dots($("dA"), st.a); dots($("dB"), st.b);
+    $("nA").textContent = cfg.nA; $("nB").textContent = cfg.nB;
+    $("tA").classList.toggle("hold", st.holder === "a");
+    $("tB").classList.toggle("hold", st.holder === "b");
+    var dead = cfg.balls - st.a - st.b;
+    $("dead").textContent = dead > 0 ? dead + " ball" + (dead>1?"s":"") + " not counted (dead / in flight)" : "";
+    $("bPause").textContent = st.paused ? "Resume" : "Pause";
+    $("bPause").classList.toggle("go", st.paused);
+    paint();
+  }
+  function paint(){
+    var c = $("clock"), r = remaining(), sec = Math.ceil(r/1000);
+    c.className = "";
+    if (st.viol){ c.classList.add("viol"); $("status").textContent = "Violation"; $("time").textContent = "0"; $("barfill").style.width = "0"; return; }
+    if (!st.holder){
+      $("status").textContent = st.paused ? "Paused" : "No majority — clock off";
+      $("time").textContent = "–"; $("barfill").style.width = "0"; return;
+    }
+    c.classList.add(st.holder === "a" ? "holdA" : "holdB");
+    if (st.paused) c.classList.add("paused");
+    else if (sec <= 3) c.classList.add("final");
+    else if (sec <= cfg.count) c.classList.add("count");
+    $("status").textContent = (st.paused ? "Paused · " : "") + name(st.holder) + " must give up control";
+    $("time").textContent = sec;
+    $("barfill").style.width = (100*r/(cfg.clock*1000)).toFixed(1) + "%";
+  }
+
+  // ---------- input ----------
+  // pointerdown (not click) so the entry registers the instant the finger lands
+  document.querySelectorAll("[data-t]").forEach(function(btn){
+    btn.addEventListener("pointerdown", function(e){
+      e.preventDefault();
+      entry(btn.dataset.t, +btn.dataset.d);
+      btn.classList.add("flash"); setTimeout(function(){ btn.classList.remove("flash"); }, 110);
+    });
+  });
+  function test(){ audio(); vib([110,200,110,200,90,60,90,300,900]); tone(880,.09,"square",.4); tone(1320,.13,"square",.5,.35); setTimeout(horn, 800); }
+  $("bStart").onclick = function(){ audio(); wake(); started = true; $("ovStart").classList.remove("show"); vib([60]); tone(660,.1,"square",.3); render(); };
+  $("bTest").onclick = test; $("bTest2").onclick = test;
+  $("bResume").onclick = resumeAfterViol;
+  $("bPause").onclick = function(){ setPaused(!st.paused); };
+  $("bUndo").onclick = undo;
+  // New point needs a double tap so a stray thumb can't wipe the count
+  var armed = 0;
+  $("bReset").onclick = function(){
+    if (now() - armed < 2000){ armed = 0; this.textContent = "New point"; newPoint(); }
+    else { armed = now(); var b = this; b.textContent = "Tap again"; setTimeout(function(){ if (armed){ armed = 0; b.textContent = "New point"; } }, 2000); }
+  };
+
+  // settings
+  function loadSet(){
+    $("sClock").value = cfg.clock; $("sCount").value = cfg.count; $("sBalls").value = cfg.balls;
+    $("sHap").checked = cfg.hap; $("sSnd").checked = cfg.snd; $("sVoice").checked = cfg.voice;
+    $("sVol").value = cfg.vol; $("sNA").value = cfg.nA; $("sNB").value = cfg.nB;
+  }
+  function readSet(){
+    cfg.clock = +$("sClock").value; cfg.count = Math.min(+$("sCount").value, cfg.clock);
+    var nb = +$("sBalls").value;
+    if (nb !== cfg.balls){ cfg.balls = nb; st.a = Math.min(st.a, nb); st.b = Math.min(st.b, nb - st.a); }
+    cfg.hap = $("sHap").checked; cfg.snd = $("sSnd").checked; cfg.voice = $("sVoice").checked;
+    cfg.vol = +$("sVol").value; cfg.nA = $("sNA").value.trim() || "Left"; cfg.nB = $("sNB").value.trim() || "Right";
+    saveCfg();
+  }
+  var wasPaused = false;
+  $("bSet").onclick = function(){ wasPaused = st.paused; setPaused(true); loadSet(); $("ovSet").classList.add("show"); };
+  $("bSetClose").onclick = function(){
+    readSet(); $("ovSet").classList.remove("show");
+    st.holder = holderOf(); if (st.holder && st.remain <= 0) st.remain = cfg.clock*1000;
+    st.remain = Math.min(st.remain, cfg.clock*1000);
+    if (!wasPaused) setPaused(false); render();
+  };
+  $("bSwap").onclick = function(){
+    var t = $("sNA").value; $("sNA").value = $("sNB").value; $("sNB").value = t;
+    t = st.a; st.a = st.b; st.b = t;
+    if (st.holder) st.holder = st.holder === "a" ? "b" : "a";
+    vib([60]);
+  };
+
+  if (!canVib) $("hapNote").hidden = false;
+  loadSet(); render();
+  setInterval(tick, 40);
+})();
+</script>
+</body>
+</html>
